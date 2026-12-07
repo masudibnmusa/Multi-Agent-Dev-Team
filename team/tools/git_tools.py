@@ -75,7 +75,7 @@ def init_repo(root: Path) -> str:
 
 
 def create_branch(root: Path, name: str, base: str) -> None:
-    _git(root, "checkout", "-B", name, base)
+    _git(root, "checkout", "-b", name, base)
 
 
 def checkout(root: Path, name: str) -> None:

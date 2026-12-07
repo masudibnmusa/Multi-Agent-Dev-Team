@@ -55,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
             workspace=workspace,
             run_id=args.run_id,
         )
-    except GitError as e:
+    except (GitError, ValueError, FileExistsError) as e:
         print(f"Cannot use workspace: {e}", file=sys.stderr)
         return 2
     summary = orchestrator.run(args.request)

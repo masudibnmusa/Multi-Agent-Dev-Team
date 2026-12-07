@@ -210,7 +210,7 @@ Options for `build`:
 | `--max-rounds N` | Revision rounds per task before arbitration (N ≥ 1, default 3) |
 | `--budget USD` | Cost budget for the run (> 0, default 5.0) |
 | `--no-reviewer` | Skip the Reviewer (ablation) |
-| `--run-id ID` | Custom run id (default: timestamp) |
+| `--run-id ID` | Unique run ID (default: timestamp with a random suffix) |
 
 The exit code is 0 when every task is done and the integration tests pass, 1 when the run is incomplete, and 2 for bad input.
 

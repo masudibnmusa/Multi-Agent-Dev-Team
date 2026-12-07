@@ -12,7 +12,7 @@ from pathlib import Path
 
 from evaluation.benchmark_features import Feature, get_features, run_hidden_tests
 from evaluation.metrics import RunResult, print_table, save_results, summarize
-from team.config import ROOT, Config
+from team.config import ROOT, Config, new_run_id
 from team.llm.llm_client import LLMClient
 from team.observability.conversation_logger import ConversationLogger
 from team.observability.cost_tracker import BudgetExceeded, CostTracker
@@ -54,7 +54,7 @@ def run_single_agent(request: str, config: Config, workspace: Path, run_dir: Pat
 
 def run_one(feature: Feature, mode: str, repeat: int, out_dir: Path, base_config: Config) -> RunResult:
     config = copy.deepcopy(base_config)
-    run_id = f"{mode}-{feature.name}-{repeat}-{time.strftime('%H%M%S')}"
+    run_id = f"{mode}-{feature.name}-{repeat}-{new_run_id()}"
     workspace = out_dir / "workspaces" / run_id
     config.runs_dir = out_dir / "runs"
     start = time.time()
@@ -94,7 +94,7 @@ def main() -> None:
 
     base_config = Config()
     base_config.cost_budget_usd = args.budget
-    out_dir = Path(args.out) / time.strftime("%Y%m%d-%H%M%S")
+    out_dir = Path(args.out) / new_run_id()
 
     results: list[RunResult] = []
     for feature in get_features(args.features):

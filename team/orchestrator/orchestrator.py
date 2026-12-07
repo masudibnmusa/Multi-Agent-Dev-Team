@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -9,7 +10,7 @@ from team.agents.coder_agent import CoderAgent
 from team.agents.planner_agent import PlannerAgent
 from team.agents.reviewer_agent import ReviewerAgent
 from team.agents.tester_agent import TesterAgent
-from team.config import Config
+from team.config import Config, new_run_id
 from team.llm.llm_client import LLMClient
 from team.memory.agent_scratchpads import Scratchpads
 from team.memory.decision_log import DecisionLog
@@ -59,9 +60,14 @@ class Orchestrator:
 
     def __init__(self, config: Config | None = None, workspace: Path | None = None, run_id: str | None = None) -> None:
         self.config = config or Config()
-        self.run_id = run_id or time.strftime("%Y%m%d-%H%M%S")
+        self.run_id = new_run_id() if run_id is None else run_id
+        if (not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", self.run_id)
+                or ".." in self.run_id or self.run_id.endswith((".", ".lock"))):
+            raise ValueError("Invalid run ID; use letters, digits, hyphens, underscores, or single internal dots")
         self.workspace = Path(workspace or (self.config.workspace_dir / self.run_id)).resolve()
         self.run_dir = self.config.runs_dir / self.run_id
+        if workspace is None and self.workspace.exists():
+            raise FileExistsError(f"Run workspace already exists: {self.workspace}")
 
         self.logger = ConversationLogger(self.run_dir)
         self.cost = CostTracker(self.config.cost_budget_usd, self.config.token_budget)
@@ -200,7 +206,7 @@ class Orchestrator:
 
     def _run_task(self, task: TaskSpec) -> None:
         ws, base = self.workspace, self.base_branch
-        branch = f"task/{self.run_id}/{task.id.lower()}"  # run id: never reset a branch from another run
+        branch = f"task/{self.run_id}/{task.id.lower()}"
         git_tools.create_branch(ws, branch, base)
         wf = TaskWorkflow(task.id)
         self.store.set_status(task.id, "in_progress")

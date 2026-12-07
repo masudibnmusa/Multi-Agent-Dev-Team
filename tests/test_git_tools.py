@@ -32,3 +32,14 @@ def test_existing_repo_guards(tmp_path):
     g.checkout(tmp_path, g.head_sha(tmp_path))       # detach
     with pytest.raises(g.GitError, match="detached"):
         g.init_repo(tmp_path)
+
+
+def test_create_branch_refuses_to_reset_existing_branch(tmp_path):
+    g.init_repo(tmp_path)
+    g.create_branch(tmp_path, "task/existing", "main")
+    (tmp_path / "work.txt").write_text("previous run")
+    g.commit_all(tmp_path, "Previous run")
+    previous = g.head_sha(tmp_path)
+    with pytest.raises(g.GitError):
+        g.create_branch(tmp_path, "task/existing", "main")
+    assert g.head_sha(tmp_path) == previous
