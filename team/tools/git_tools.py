@@ -23,6 +23,13 @@ def head_sha(root: Path) -> str:
     return _git(root, "rev-parse", "HEAD").strip()
 
 
+def visible_files(root: Path) -> set[str] | None:
+    if not (root / ".git").exists():
+        return None
+    paths = _git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    return set(paths.split("\0"))
+
+
 def commit_all(root: Path, message: str, allow_empty: bool = False) -> bool:
     _git(root, "add", "-A")
     if not allow_empty and subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=root).returncode == 0:
