@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from team.agents.base_agent import AgentDeps, AgentError
@@ -28,7 +28,7 @@ from team.protocol.schemas import (
 from team.sandbox.docker_manager import DockerManager
 from team.tools import git_tools
 from team.tools.registry import ToolContext, ToolRegistry
-from team.tools.test_runner import run_tests
+from team.tools.test_runner import TestRun, run_tests
 
 
 @dataclass
@@ -46,6 +46,7 @@ class RunSummary:
     duration_s: float
     run_dir: str
     stopped_reason: str = ""
+    finalization_errors: list[str] = field(default_factory=list)
 
 
 def _fmt_comment(c: ReviewComment) -> str:
@@ -120,12 +121,14 @@ class Orchestrator:
     # ------------------------------------------------------------------ main flow
     def run(self, request: str) -> RunSummary:
         start = time.time()
-        start_sha = git_tools.head_sha(self.workspace)
+        start_sha = None
         stopped = ""
         plan = None
-        self.store.set_request(request)
+        self._cleanup_errors: list[str] = []
 
         try:
+            start_sha = git_tools.head_sha(self.workspace)
+            self.store.set_request(request)
             self.repo.refresh()
             self._say("Planning...")
             plan = self.planner.plan(request)
@@ -144,29 +147,55 @@ class Orchestrator:
             stopped = f"agent error: {e}"
         except Exception as e:  # API/git/unexpected errors: still write report, cost and patch
             stopped = f"crashed: {type(e).__name__}: {e}"
-            self.logger.event("orchestrator", "crash", {"error": repr(e)})
+            try:
+                self.logger.event("orchestrator", "crash", {"error": repr(e)})
+            except OSError as log_error:
+                self._cleanup_errors.append(f"Log the run error: {log_error}")
 
-        git_tools.checkout(self.workspace, self.base_branch)
-        self._say("Running integration tests...")
-        integration = run_tests(self.sandbox, self.workspace, "tests")
+        errors = self._cleanup_errors
+        integration = TestRun(False, "Integration tests were unavailable", "", 1)
+        step = "Restore the base branch"
+        try:
+            git_tools.checkout(self.workspace, self.base_branch)
+            step = "Run integration tests"
+            self._say("Running integration tests...")
+            integration = run_tests(self.sandbox, self.workspace, "tests")
+        except Exception as e:
+            errors.append(f"{step}: {e}")
 
         tasks_total = len(plan.tasks) if plan else 0
         tasks_done = sum(1 for s in self.scheduler.status.values() if s == "done") if self.scheduler else 0
-        success = bool(plan) and tasks_done == tasks_total and integration.passed and not stopped
 
-        (self.run_dir / "final.patch").write_text(git_tools.final_patch(self.workspace, start_sha))
-        self.cost.save(self.run_dir / "cost.json")
-        self.store.snapshot("final")
+        if start_sha is not None:
+            try:
+                (self.run_dir / "final.patch").write_text(git_tools.final_patch(self.workspace, start_sha))
+            except Exception as e:
+                errors.append(f"Write final.patch: {e}")
+        try:
+            self.cost.save(self.run_dir / "cost.json")
+        except OSError as e:
+            errors.append(f"Write cost.json: {e}")
+        try:
+            self.store.snapshot("final")
+        except (OSError, TypeError, ValueError) as e:
+            errors.append(f"Write final snapshot: {e}")
 
+        success = bool(plan) and tasks_done == tasks_total and integration.passed and not stopped and not errors
         summary = RunSummary(
-            run_id=self.run_id, success=success, integration_passed=integration.passed,
+            run_id=self.run_id, success=success,
+            integration_passed=integration.passed,
             tasks_total=tasks_total, tasks_done=tasks_done, rounds_total=self.stats["rounds"],
             review_rejections=self.stats["review_rejections"],
             test_failures_after_review=self.stats["test_failures_after_review"],
             cost_usd=self.cost.total_usd, tokens=self.cost.total_tokens,
             duration_s=time.time() - start, run_dir=str(self.run_dir), stopped_reason=stopped,
+            finalization_errors=errors,
         )
-        self._write_report(request, plan, integration, summary)
+        try:
+            self._write_report(request, plan, integration, summary)
+        except OSError as e:
+            errors.append(f"Write report.md: {e}")
+            summary.success = False
         return summary
 
     def _run_task(self, task: TaskSpec) -> None:
@@ -178,16 +207,24 @@ class Orchestrator:
         self._say(f"Task {task.id}: {task.title}")
 
         ok = False
+        interrupted = False
         try:
             ok = self._task_loop(task, wf)
         except AgentError as e:
             wf.log(f"agent error: {e}")
             wf.fail()
+        except Exception:
+            interrupted = True
+            raise
         finally:
-            # Always leave the working tree on the base branch (also when BudgetExceeded propagates).
             msg = f"{task.id}: {task.title}" if ok else f"WIP {task.id} (unfinished)"
-            git_tools.commit_all(ws, msg)
-            git_tools.checkout(ws, base)
+            try:
+                git_tools.commit_all(ws, msg)
+                git_tools.checkout(ws, base)
+            except Exception as e:
+                if not interrupted:
+                    raise
+                self._cleanup_errors.append(f"Preserve work for {task.id}: {e}")
 
         self.task_rounds[task.id] = wf.rounds
         self.task_history[task.id] = wf.history
@@ -288,6 +325,8 @@ class Orchestrator:
         ]
         if summary.stopped_reason:
             lines += [f"Stopped early: {summary.stopped_reason}", ""]
+        if summary.finalization_errors:
+            lines += ["## Finalization errors", *(f"- {error}" for error in summary.finalization_errors), ""]
         if plan:
             lines += ["## Plan", plan.summary, "", "## Tasks",
                       "| ID | Title | Status | Rounds |", "|----|-------|--------|--------|"]
@@ -303,9 +342,9 @@ class Orchestrator:
         issues = False
         if plan:
             for t in plan.tasks:
-                if status.get(t.id) in ("failed", "blocked", "pending"):
+                if status.get(t.id) in ("failed", "blocked", "pending", "in_progress"):
                     issues = True
-                    last = self.task_history.get(t.id, ["no details"])[-1]
+                    last = (self.task_history.get(t.id) or ["no details"])[-1]
                     lines.append(f"- {t.id} ({status[t.id]}): {last}")
         if not integration.passed:
             issues = True

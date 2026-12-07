@@ -65,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Run dir     : {summary.run_dir}")
     if summary.stopped_reason:
         print(f"Stopped     : {summary.stopped_reason}")
+    for error in summary.finalization_errors:
+        print(f"Finalization: {error}", file=sys.stderr)
     return 0 if summary.success else 1
 
 
