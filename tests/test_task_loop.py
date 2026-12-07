@@ -64,6 +64,17 @@ def test_accept_work_skips_reviewer_and_runs_tests():
     assert wf.state == TaskState.DONE
 
 
+def test_review_override_expires_when_coder_revises():
+    orch, calls = make_orch([
+        ArbitrationDecision(decision="accept_work"),
+        ArbitrationDecision(decision="coder_must_fix"),
+        ArbitrationDecision(decision="escalate"),
+    ], tests_pass=False)
+
+    assert orch._task_loop(TASK, TaskWorkflow("T1")) is False
+    assert calls == {"coder": 4, "reviewer": 4, "tester": 1, "arbiter": ["review", "tests", "review"]}
+
+
 def test_failing_tests_after_approval_counted_then_escalate():
     orch, calls = make_orch([ArbitrationDecision(decision="escalate")], review="approve", tests_pass=False)
     wf = TaskWorkflow("T1")

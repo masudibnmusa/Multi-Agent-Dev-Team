@@ -244,7 +244,6 @@ class Orchestrator:
         cfg = self.config
         limit = cfg.max_revision_rounds
         extra_used = False
-        review_skipped = False
         skip_to_tests = False
         reviewed = False
         feedback: list[str] = []
@@ -256,7 +255,7 @@ class Orchestrator:
                 decision = self.arbitration.resolve(task, wf.history, wf.rounds, stuck_on)
                 wf.log(f"arbitration -> {decision.decision}: {decision.rationale}")
                 if decision.decision == "accept_work" and stuck_on == "review":
-                    review_skipped = skip_to_tests = True      # override the reviewer, go straight to tests
+                    skip_to_tests = True
                 elif decision.decision == "coder_must_fix" and not extra_used:
                     extra_used = True
                     limit += 2
@@ -277,7 +276,7 @@ class Orchestrator:
                     Message.create(MessageType.TASK_ASSIGNMENT, "orchestrator", "coder", assignment, task.id)
                 )
 
-                if cfg.enable_reviewer and not review_skipped:
+                if cfg.enable_reviewer:
                     wf.begin_review()
                     self._say(f"  {task.id} round {wf.rounds}: reviewing")
                     result: ReviewResult = self._collect(self._ask(review_request))
