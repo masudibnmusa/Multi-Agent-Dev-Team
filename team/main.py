@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import sys
 from pathlib import Path
@@ -24,8 +25,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.max_rounds is not None and args.max_rounds < 1:
         parser.error("--max-rounds must be at least 1")
-    if args.budget is not None and args.budget <= 0:
-        parser.error("--budget must be greater than 0")
+    if args.budget is not None and (not math.isfinite(args.budget) or args.budget <= 0):
+        parser.error("--budget must be finite and greater than 0")
 
     if not os.getenv("ANTHROPIC_API_KEY"):
         print("ANTHROPIC_API_KEY is not set (put it in .env).", file=sys.stderr)

@@ -236,7 +236,7 @@ Defaults live in the `Config` dataclass in `team/config.py`. Secrets and a few o
 | `max_revision_rounds` | `config.py` / `--max-rounds` | 3 | Coder rounds per task before arbitration |
 | `max_tasks` | `config.py` | 8 | Upper bound on tasks the Planner may create |
 | `max_agent_turns` | `config.py` | 30 | LLM turns per agent call |
-| `cost_budget_usd` / `token_budget` | `config.py` / `--budget` | 5.0 / 2,000,000 | Hard limits per run |
+| `cost_budget_usd` / `token_budget` | `config.py` / `--budget` | 5.0 / 2,000,000 | Limits checked before and after each API call. An in-flight call can overshoot. |
 | `sandbox_timeout` | `config.py` | 120 | Seconds per test run (Docker containers time themselves out) |
 | `blind_tests` | `config.py` | `true` | Tester writes tests without seeing the code |
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import math
 import time
 from pathlib import Path
 
@@ -88,6 +89,8 @@ def main() -> None:
     parser.add_argument("--out", default=str(ROOT / "data" / "benchmarks" / "results"))
     parser.add_argument("--budget", type=float, default=2.0, help="USD budget per run")
     args = parser.parse_args()
+    if not math.isfinite(args.budget) or args.budget <= 0:
+        parser.error("--budget must be finite and greater than 0")
 
     base_config = Config()
     base_config.cost_budget_usd = args.budget

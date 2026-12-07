@@ -1,5 +1,7 @@
 import json
+import math
 from collections import defaultdict
+from operator import ge, gt
 from pathlib import Path
 
 
@@ -18,6 +20,8 @@ PRICES_PER_MTOK: dict[str, tuple[float, float, float, float]] = {
 class CostTracker:
     def __init__(self, budget_usd: float | None = None, token_budget: int | None = None,
                  prices: dict[str, tuple[float, float, float, float]] | None = None) -> None:
+        if budget_usd is not None and (not math.isfinite(budget_usd) or budget_usd <= 0):
+            raise ValueError("Cost budget must be finite and greater than 0")
         self.budget_usd = budget_usd
         self.token_budget = token_budget
         self.prices = prices or PRICES_PER_MTOK
@@ -46,10 +50,11 @@ class CostTracker:
     def total_tokens(self) -> int:
         return sum(r["input"] + r["output"] + r["cache_write"] + r["cache_read"] for r in self.rows.values())
 
-    def check_budget(self) -> None:
-        if self.budget_usd is not None and self.total_usd >= self.budget_usd:
+    def check_budget(self, *, after_call: bool = False) -> None:
+        over_limit = gt if after_call else ge
+        if self.budget_usd is not None and over_limit(self.total_usd, self.budget_usd):
             raise BudgetExceeded(f"${self.total_usd:.2f} spent of ${self.budget_usd:.2f} budget")
-        if self.token_budget is not None and self.total_tokens >= self.token_budget:
+        if self.token_budget is not None and over_limit(self.total_tokens, self.token_budget):
             raise BudgetExceeded(f"{self.total_tokens:,} tokens used of {self.token_budget:,} budget")
 
     def by_agent(self) -> dict[str, dict]:
