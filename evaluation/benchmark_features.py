@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import shutil
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -161,14 +161,11 @@ def get_features(names: list[str] | None = None) -> list[Feature]:
 def run_hidden_tests(feature: Feature, workspace: Path, sandbox: DockerManager) -> bool:
     """Copy the hidden tests into the workspace, run them, then remove them."""
     workspace = workspace.resolve()
-    hidden_dir = workspace / "_hidden_tests"
-    hidden_dir.mkdir(exist_ok=True)
-    (hidden_dir / "test_hidden.py").write_text(feature.hidden_tests)
-    try:
+    with tempfile.TemporaryDirectory(dir=workspace, prefix="_hidden_tests_") as temp:
+        hidden_dir = Path(temp)
+        (hidden_dir / "test_hidden.py").write_text(feature.hidden_tests)
         python = "python" if sandbox.use_docker else sys.executable
         result = sandbox.run(
-            workspace, [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "_hidden_tests"],
+            workspace, [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", hidden_dir.name],
         )
         return result.returncode == 0
-    finally:
-        shutil.rmtree(hidden_dir, ignore_errors=True)

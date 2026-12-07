@@ -17,3 +17,10 @@ def test_timeline_viewer_without_runs(monkeypatch, tmp_path):
     monkeypatch.setattr("sys.argv", ["timeline_viewer"])
     with pytest.raises(SystemExit, match="No runs found"):
         timeline_viewer.main()
+
+
+def test_repo_flag_requires_an_existing_git_root(monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "unused")
+    assert main(["build", "request", "--repo", str(tmp_path)]) == 2
+    assert "root of an existing Git repository" in capsys.readouterr().err
+    assert not (tmp_path / ".git").exists()

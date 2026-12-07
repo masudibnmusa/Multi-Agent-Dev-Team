@@ -41,16 +41,28 @@ def commit_all(root: Path, message: str, allow_empty: bool = False) -> bool:
     return True
 
 
+def require_repo_root(root: Path) -> None:
+    if not root.is_dir() or not (root / ".git").exists():
+        raise GitError(f"{root} must be the root of an existing Git repository")
+    top_level = Path(_git(root, "rev-parse", "--show-toplevel").removesuffix("\n"))
+    if top_level.resolve() != root.resolve():
+        raise GitError(f"{root} must be the root of an existing Git repository")
+
+
 def init_repo(root: Path) -> str:
     """Ensure root is a git repo with at least one commit. Returns the base branch name."""
     root.mkdir(parents=True, exist_ok=True)
     if (root / ".git").exists():
+        require_repo_root(root)
         # A real user repo: every run commits with `add -A`, so never sweep up the user's own changes.
         if _git(root, "status", "--porcelain").strip():
             raise GitError(f"{root} has uncommitted changes; commit or stash them first")
     else:
+        if any(root.iterdir()):
+            raise GitError(f"{root} is not empty and has no Git repository")
         _git(root, "init", "-b", "main")
-        (root / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n.ruff_cache/\n.venv/\n")
+        with (root / ".gitignore").open("x") as ignore:
+            ignore.write("__pycache__/\n.pytest_cache/\n.ruff_cache/\n.venv/\n")
     has_commits = subprocess.run(
         ["git", "rev-parse", "--verify", "HEAD"], cwd=root, capture_output=True
     ).returncode == 0

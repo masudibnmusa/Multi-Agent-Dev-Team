@@ -32,12 +32,20 @@ def test_docker_command_times_itself_out(monkeypatch, tmp_path):
 
 def test_hidden_tests_use_the_configured_sandbox(tmp_path, monkeypatch):
     sandbox = DockerManager(use_docker=True)
+    existing = tmp_path / "_hidden_tests"
+    existing.mkdir()
+    (existing / "keep.txt").write_text("keep this")
+    used = []
 
     def run(workspace, command):
         assert workspace == tmp_path
         assert command[:3] == ["python", "-m", "pytest"]
-        assert (workspace / command[-1] / "test_hidden.py").is_file()
+        generated = workspace / command[-1]
+        assert (generated / "test_hidden.py").is_file()
+        used.append(generated)
         return ExecResult(0, "", "")
 
     monkeypatch.setattr(sandbox, "run", run)
     assert run_hidden_tests(FEATURES[0], tmp_path, sandbox)
+    assert not used[0].exists()
+    assert (existing / "keep.txt").read_text() == "keep this"

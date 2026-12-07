@@ -44,12 +44,15 @@ def main(argv: list[str] | None = None) -> int:
 
     # Imported late so --help works without the API key / SDK.
     from team.orchestrator.orchestrator import Orchestrator
-    from team.tools.git_tools import GitError
+    from team.tools.git_tools import GitError, require_repo_root
 
+    workspace = Path(args.repo) if args.repo else None
     try:
+        if workspace is not None:
+            require_repo_root(workspace)
         orchestrator = Orchestrator(
             config,
-            workspace=Path(args.repo) if args.repo else None,
+            workspace=workspace,
             run_id=args.run_id,
         )
     except GitError as e:
