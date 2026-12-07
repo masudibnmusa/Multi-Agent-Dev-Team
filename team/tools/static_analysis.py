@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import ast
+import shutil
 import subprocess
-import sys
+import sysconfig
 from pathlib import Path
 
+from team.sandbox.docker_manager import local_env
 from team.tools.file_tools import _iter_files
 
 
@@ -21,14 +23,15 @@ def _syntax_check(workspace: Path) -> str:
 
 
 def run_static_analysis(workspace: Path) -> str:
+    ruff = shutil.which("ruff", path=sysconfig.get_path("scripts"))
+    if not ruff:
+        return _syntax_check(workspace)
     try:
         proc = subprocess.run(
-            [sys.executable, "-m", "ruff", "check", "--no-cache", "--output-format", "concise", "."],
-            cwd=workspace, capture_output=True, text=True, timeout=60,
+            [ruff, "check", "--no-cache", "--output-format", "concise", str(workspace.resolve())],
+            env=local_env(workspace), capture_output=True, text=True, timeout=60, check=False,
         )
     except (subprocess.TimeoutExpired, OSError) as e:
         return f"Static analysis failed to run: {e}\n" + _syntax_check(workspace)
-    if "No module named ruff" in proc.stderr:
-        return _syntax_check(workspace)
     out = (proc.stdout + proc.stderr).strip()
     return out or "ruff: no issues found."

@@ -72,7 +72,8 @@ def run_one(feature: Feature, mode: str, repeat: int, out_dir: Path, base_config
             cost_usd=summary.cost_usd, tokens=summary.tokens,
         )
 
-    success = run_hidden_tests(feature, workspace, config.sandbox_timeout)
+    sandbox = DockerManager(config.docker_image, config.sandbox_timeout, config.use_docker)
+    success = run_hidden_tests(feature, workspace, sandbox)
     return RunResult(
         feature=feature.name, mode=mode, repeat=repeat, success=success,
         duration_s=time.time() - start, **row,

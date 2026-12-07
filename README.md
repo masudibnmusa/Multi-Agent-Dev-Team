@@ -283,7 +283,7 @@ The `evaluation/` module measures whether the team structure actually helps.
 python -m evaluation.ablation_runner --modes team_full single_agent --features slugify lru_cache --repeats 3 --budget 2.0
 ```
 
-Results go to `data/benchmarks/results/<timestamp>/results.jsonl`, and a summary table is printed. Hidden tests run on the host, with the API key removed from their environment.
+Results go to `data/benchmarks/results/<timestamp>/results.jsonl`, and a summary table is printed. Hidden tests use the same Docker setting as the build. Local tests inherit a limited set of environment variables and run with normal host file access.
 
 ---
 

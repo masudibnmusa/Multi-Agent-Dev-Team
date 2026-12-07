@@ -14,13 +14,13 @@ class ExecResult:
     timed_out: bool = False
 
 
-SECRET_VARS = {"ANTHROPIC_API_KEY"}
+LOCAL_ENV_VARS = {"PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "SYSTEMROOT", "WINDIR"}
 
 
 def local_env(workspace: Path) -> dict[str, str]:
-    """Env for running model-written code on the host: no secrets, workspace on PYTHONPATH."""
+    """Host test environment with an allowlist and the workspace on PYTHONPATH."""
     return {
-        **{k: v for k, v in os.environ.items() if k not in SECRET_VARS},
+        **{k: v for k, v in os.environ.items() if k in LOCAL_ENV_VARS},
         "PYTHONPATH": os.pathsep.join([str(workspace), str(workspace / "src")]),
         "PYTHONDONTWRITEBYTECODE": "1",
     }
