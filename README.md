@@ -271,11 +271,11 @@ python -m team.observability.timeline_viewer data/runs/<run_id> --messages-only
 The `evaluation/` module measures whether the team structure actually helps.
 
 - **Benchmark features** (`benchmark_features.py`): `slugify`, `lru_cache` and `token_bucket`, each with hidden acceptance tests the agents never see
-- **Modes**: `team_full`, `team_no_reviewer`, `single_agent` (one agent with every tool and a test loop)
+- **Modes**: `team_full`, `team_no_reviewer`, `single_agent` (one agent with a test loop)
 - **Metrics**:
   - Success rate (hidden tests pass)
   - Average cost, and cost per successful feature
-  - Average rounds
+  - Average revision rounds for team modes
   - Review rejections
   - Reviewer misses (tests failed after the Reviewer approved)
 

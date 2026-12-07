@@ -20,6 +20,7 @@ from team.orchestrator.orchestrator import Orchestrator
 from team.sandbox.docker_manager import DockerManager
 from team.tools import git_tools
 from team.tools.registry import ToolContext, ToolRegistry
+from team.tools.test_runner import run_tests
 
 MODES = ["team_full", "team_no_reviewer", "single_agent"]
 
@@ -39,17 +40,20 @@ def run_single_agent(request: str, config: Config, workspace: Path, run_dir: Pat
     sandbox.ensure_image()
     base = git_tools.init_repo(workspace)
     registry = ToolRegistry(ToolContext(workspace, sandbox, base))
+    submitted = False
     try:
-        llm.run_loop(
+        result = llm.run_loop(
             agent="single", model=config.models["coder"], system=SINGLE_PROMPT, user_message=request,
             tools=registry.schemas("single"),
             execute=lambda name, args: registry.execute("single", name, args),
             terminal_tools={"submit_implementation"}, max_turns=60,
         )
+        submitted = result.terminal_input is not None
     except BudgetExceeded:
         pass
+    internal_success = submitted and run_tests(sandbox, workspace).passed
     cost.save(run_dir / "cost.json")
-    return {"cost_usd": cost.total_usd, "tokens": cost.total_tokens}
+    return {"internal_success": internal_success, "cost_usd": cost.total_usd, "tokens": cost.total_tokens}
 
 
 def run_one(feature: Feature, mode: str, repeat: int, out_dir: Path, base_config: Config) -> RunResult:
@@ -61,7 +65,7 @@ def run_one(feature: Feature, mode: str, repeat: int, out_dir: Path, base_config
 
     if mode == "single_agent":
         stats = run_single_agent(feature.request, config, workspace, config.runs_dir / run_id)
-        row = dict(internal_success=False, rounds=1, tasks_total=1, tasks_done=0,
+        row = dict(rounds=None, tasks_total=None, tasks_done=None,
                    review_rejections=0, test_failures_after_review=0, **stats)
     else:
         config.enable_reviewer = mode != "team_no_reviewer"
