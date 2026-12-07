@@ -21,7 +21,7 @@ class ConversationLogger:
 
     def __init__(self, run_dir: Path) -> None:
         self.run_dir = run_dir
-        run_dir.mkdir(parents=True, exist_ok=True)
+        run_dir.mkdir(parents=True)
         self.messages_path = run_dir / "messages.jsonl"
         self.events_path = run_dir / "events.jsonl"
         self.started = time.time()

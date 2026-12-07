@@ -6,12 +6,13 @@ from __future__ import annotations
 
 import argparse
 import copy
+import math
 import time
 from pathlib import Path
 
 from evaluation.benchmark_features import Feature, get_features, run_hidden_tests
 from evaluation.metrics import RunResult, print_table, save_results, summarize
-from team.config import ROOT, Config
+from team.config import ROOT, Config, new_run_id
 from team.llm.llm_client import LLMClient
 from team.observability.conversation_logger import ConversationLogger
 from team.observability.cost_tracker import BudgetExceeded, CostTracker
@@ -19,6 +20,7 @@ from team.orchestrator.orchestrator import Orchestrator
 from team.sandbox.docker_manager import DockerManager
 from team.tools import git_tools
 from team.tools.registry import ToolContext, ToolRegistry
+from team.tools.test_runner import run_tests
 
 MODES = ["team_full", "team_no_reviewer", "single_agent"]
 
@@ -38,29 +40,32 @@ def run_single_agent(request: str, config: Config, workspace: Path, run_dir: Pat
     sandbox.ensure_image()
     base = git_tools.init_repo(workspace)
     registry = ToolRegistry(ToolContext(workspace, sandbox, base))
+    submitted = False
     try:
-        llm.run_loop(
+        result = llm.run_loop(
             agent="single", model=config.models["coder"], system=SINGLE_PROMPT, user_message=request,
             tools=registry.schemas("single"),
             execute=lambda name, args: registry.execute("single", name, args),
             terminal_tools={"submit_implementation"}, max_turns=60,
         )
+        submitted = result.terminal_input is not None
     except BudgetExceeded:
         pass
+    internal_success = submitted and run_tests(sandbox, workspace).passed
     cost.save(run_dir / "cost.json")
-    return {"cost_usd": cost.total_usd, "tokens": cost.total_tokens}
+    return {"internal_success": internal_success, "cost_usd": cost.total_usd, "tokens": cost.total_tokens}
 
 
 def run_one(feature: Feature, mode: str, repeat: int, out_dir: Path, base_config: Config) -> RunResult:
     config = copy.deepcopy(base_config)
-    run_id = f"{mode}-{feature.name}-{repeat}-{time.strftime('%H%M%S')}"
+    run_id = f"{mode}-{feature.name}-{repeat}-{new_run_id()}"
     workspace = out_dir / "workspaces" / run_id
     config.runs_dir = out_dir / "runs"
     start = time.time()
 
     if mode == "single_agent":
         stats = run_single_agent(feature.request, config, workspace, config.runs_dir / run_id)
-        row = dict(internal_success=False, rounds=1, tasks_total=1, tasks_done=0,
+        row = dict(rounds=None, tasks_total=None, tasks_done=None,
                    review_rejections=0, test_failures_after_review=0, **stats)
     else:
         config.enable_reviewer = mode != "team_no_reviewer"
@@ -72,7 +77,8 @@ def run_one(feature: Feature, mode: str, repeat: int, out_dir: Path, base_config
             cost_usd=summary.cost_usd, tokens=summary.tokens,
         )
 
-    success = run_hidden_tests(feature, workspace, config.sandbox_timeout)
+    sandbox = DockerManager(config.docker_image, config.sandbox_timeout, config.use_docker)
+    success = run_hidden_tests(feature, workspace, sandbox)
     return RunResult(
         feature=feature.name, mode=mode, repeat=repeat, success=success,
         duration_s=time.time() - start, **row,
@@ -87,10 +93,12 @@ def main() -> None:
     parser.add_argument("--out", default=str(ROOT / "data" / "benchmarks" / "results"))
     parser.add_argument("--budget", type=float, default=2.0, help="USD budget per run")
     args = parser.parse_args()
+    if not math.isfinite(args.budget) or args.budget <= 0:
+        parser.error("--budget must be finite and greater than 0")
 
     base_config = Config()
     base_config.cost_budget_usd = args.budget
-    out_dir = Path(args.out) / time.strftime("%Y%m%d-%H%M%S")
+    out_dir = Path(args.out) / new_run_id()
 
     results: list[RunResult] = []
     for feature in get_features(args.features):

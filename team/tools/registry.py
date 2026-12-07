@@ -128,6 +128,7 @@ PROFILES: dict[str, list[str]] = {
     "tester_run": READ_TOOLS + ["write_test_file", "run_tests", "submit_test_report"],
     "single": READ_TOOLS + ["write_file", "edit_file", "run_tests", "submit_implementation"],
 }
+TEST_WRITE_PROFILES = {"tester_write", "tester_write_open"}
 
 
 def _truncate(text: str, limit: int = 12000) -> str:
@@ -140,6 +141,7 @@ def _truncate(text: str, limit: int = 12000) -> str:
 class ToolRegistry:
     def __init__(self, ctx: ToolContext) -> None:
         self.ctx = ctx
+        self.new_test_files: set[str] = set()
 
     def schemas(self, profile: str) -> list[dict]:
         return [SCHEMAS[name] for name in PROFILES[profile]]
@@ -167,7 +169,14 @@ class ToolRegistry:
         elif name == "edit_file":
             out = ft.edit_file(ws, args["path"], args["old_str"], args["new_str"])
         elif name == "write_test_file":
+            target = ft._resolve(ws, args["path"])
+            rel = target.relative_to(ws.resolve()).as_posix()
+            creating_tests = profile in TEST_WRITE_PROFILES
+            if creating_tests and target.exists() and rel not in self.new_test_files:
+                return "ERROR: this test file already exists; choose a new filename for this task"
             out = ft.write_test_file(ws, args["path"], args["content"])
+            if creating_tests and not out.startswith("ERROR"):
+                self.new_test_files.add(rel)
         elif name == "run_tests":
             run = run_tests(self.ctx.sandbox, ws, args.get("target", "tests"))
             out = f"{'PASSED' if run.passed else 'FAILED'}: {run.summary}\n{run.output_tail}"

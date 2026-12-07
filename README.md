@@ -210,7 +210,7 @@ Options for `build`:
 | `--max-rounds N` | Revision rounds per task before arbitration (N ≥ 1, default 3) |
 | `--budget USD` | Cost budget for the run (> 0, default 5.0) |
 | `--no-reviewer` | Skip the Reviewer (ablation) |
-| `--run-id ID` | Custom run id (default: timestamp) |
+| `--run-id ID` | Unique run ID (default: timestamp with a random suffix) |
 
 The exit code is 0 when every task is done and the integration tests pass, 1 when the run is incomplete, and 2 for bad input.
 
@@ -236,7 +236,7 @@ Defaults live in the `Config` dataclass in `team/config.py`. Secrets and a few o
 | `max_revision_rounds` | `config.py` / `--max-rounds` | 3 | Coder rounds per task before arbitration |
 | `max_tasks` | `config.py` | 8 | Upper bound on tasks the Planner may create |
 | `max_agent_turns` | `config.py` | 30 | LLM turns per agent call |
-| `cost_budget_usd` / `token_budget` | `config.py` / `--budget` | 5.0 / 2,000,000 | Hard limits per run |
+| `cost_budget_usd` / `token_budget` | `config.py` / `--budget` | 5.0 / 2,000,000 | Limits checked before and after each API call. An in-flight call can overshoot. |
 | `sandbox_timeout` | `config.py` | 120 | Seconds per test run (Docker containers time themselves out) |
 | `blind_tests` | `config.py` | `true` | Tester writes tests without seeing the code |
 
@@ -271,11 +271,11 @@ python -m team.observability.timeline_viewer data/runs/<run_id> --messages-only
 The `evaluation/` module measures whether the team structure actually helps.
 
 - **Benchmark features** (`benchmark_features.py`): `slugify`, `lru_cache` and `token_bucket`, each with hidden acceptance tests the agents never see
-- **Modes**: `team_full`, `team_no_reviewer`, `single_agent` (one agent with every tool and a test loop)
+- **Modes**: `team_full`, `team_no_reviewer`, `single_agent` (one agent with a test loop)
 - **Metrics**:
   - Success rate (hidden tests pass)
   - Average cost, and cost per successful feature
-  - Average rounds
+  - Average revision rounds for team modes
   - Review rejections
   - Reviewer misses (tests failed after the Reviewer approved)
 
@@ -283,7 +283,7 @@ The `evaluation/` module measures whether the team structure actually helps.
 python -m evaluation.ablation_runner --modes team_full single_agent --features slugify lru_cache --repeats 3 --budget 2.0
 ```
 
-Results go to `data/benchmarks/results/<timestamp>/results.jsonl`, and a summary table is printed. Hidden tests run on the host, with the API key removed from their environment.
+Results go to `data/benchmarks/results/<timestamp>/results.jsonl`, and a summary table is printed. Hidden tests use the same Docker setting as the build. Local tests inherit a limited set of environment variables and run with normal host file access.
 
 ---
 

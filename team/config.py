@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import time
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -11,6 +13,10 @@ load_dotenv()
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MODEL = "claude-sonnet-5-5"
 ROLES = ("planner", "coder", "reviewer", "tester")
+
+
+def new_run_id() -> str:
+    return f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:12]}"
 
 
 def _default_models() -> dict[str, str]:

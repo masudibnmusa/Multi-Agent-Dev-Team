@@ -32,7 +32,7 @@ class TesterAgent(BaseAgent):
         out = self.run_loop("tester_run", prompt, "submit_test_report")
 
         # Authoritative result: a fresh full run, not the LLM's claim.
-        final = run_tests(d.ctx.sandbox, d.ctx.workspace, "tests")
+        final = run_tests(d.ctx.sandbox, d.ctx.workspace, "tests", required_files=files)
         report = TestReport(
             task_id=task.id,
             passed=final.passed,
@@ -53,8 +53,8 @@ class TesterAgent(BaseAgent):
             + f"Write pytest tests in tests/test_{task.id.lower()}.py from the acceptance criteria and "
             "interfaces, then call submit_tests_written."
         )
-        out = self.run_loop(profile, prompt, "submit_tests_written")
-        files = out.get("files") or []
-        if not files:
+        d.registry.new_test_files.clear()
+        self.run_loop(profile, prompt, "submit_tests_written")
+        if not d.registry.new_test_files:
             raise AgentError(f"Tester wrote no test files for {task.id}")
-        return files
+        return sorted(d.registry.new_test_files)

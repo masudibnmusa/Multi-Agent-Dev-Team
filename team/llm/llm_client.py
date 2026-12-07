@@ -62,6 +62,7 @@ class LLMClient:
                     "turn": turn, "in": u.input_tokens, "out": u.output_tokens,
                     "cache_write": cache_write, "cache_read": cache_read,
                 })
+            self.cost.check_budget(after_call=True)
 
             messages.append({"role": "assistant", "content": response.content})
             last_text = "".join(b.text for b in response.content if b.type == "text") or last_text

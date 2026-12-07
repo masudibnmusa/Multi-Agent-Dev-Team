@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import sys
 from pathlib import Path
@@ -24,8 +25,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.max_rounds is not None and args.max_rounds < 1:
         parser.error("--max-rounds must be at least 1")
-    if args.budget is not None and args.budget <= 0:
-        parser.error("--budget must be greater than 0")
+    if args.budget is not None and (not math.isfinite(args.budget) or args.budget <= 0):
+        parser.error("--budget must be finite and greater than 0")
 
     if not os.getenv("ANTHROPIC_API_KEY"):
         print("ANTHROPIC_API_KEY is not set (put it in .env).", file=sys.stderr)
@@ -43,15 +44,18 @@ def main(argv: list[str] | None = None) -> int:
 
     # Imported late so --help works without the API key / SDK.
     from team.orchestrator.orchestrator import Orchestrator
-    from team.tools.git_tools import GitError
+    from team.tools.git_tools import GitError, require_repo_root
 
+    workspace = Path(args.repo) if args.repo else None
     try:
+        if workspace is not None:
+            require_repo_root(workspace)
         orchestrator = Orchestrator(
             config,
-            workspace=Path(args.repo) if args.repo else None,
+            workspace=workspace,
             run_id=args.run_id,
         )
-    except GitError as e:
+    except (GitError, ValueError, FileExistsError) as e:
         print(f"Cannot use workspace: {e}", file=sys.stderr)
         return 2
     summary = orchestrator.run(args.request)
@@ -65,6 +69,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Run dir     : {summary.run_dir}")
     if summary.stopped_reason:
         print(f"Stopped     : {summary.stopped_reason}")
+    for error in summary.finalization_errors:
+        print(f"Finalization: {error}", file=sys.stderr)
     return 0 if summary.success else 1
 
 
